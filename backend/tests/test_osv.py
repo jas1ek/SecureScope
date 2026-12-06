@@ -55,7 +55,6 @@ def test_reject_too_many_packages():
 
 
 def test_osv_returns_vulnerabilities(monkeypatch):
-    
     def handler(request):
         if request.method == "POST":
             assert request.url.path == "/v1/querybatch"
