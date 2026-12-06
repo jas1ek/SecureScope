@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import Project, User
+from app.models import Project, Scan, ScanFinding, User
 from app.schemas import (
     ProjectCreate,
     ProjectUpdate,
@@ -145,3 +145,68 @@ def delete_project(
 
     db.delete(project)
     db.commit()
+
+
+@router.get("/{project_id}/statistics")
+def get_project_statistics(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # Access is restricted to the project's owner.
+    get_owned_project(project_id, db, current_user.id)
+
+    total_scans = db.scalar(
+        select(func.count(Scan.id))
+        .where(Scan.project_id == project_id)
+    ) or 0
+
+    completed_scans = db.scalar(
+        select(func.count(Scan.id))
+        .where(
+            Scan.project_id == project_id,
+            Scan.status == "completed",
+        )
+    ) or 0
+
+    failed_scans = db.scalar(
+        select(func.count(Scan.id))
+        .where(
+            Scan.project_id == project_id,
+            Scan.status == "failed",
+        )
+    ) or 0
+
+    severity_rows = db.execute(
+        select(
+            ScanFinding.severity,
+            func.count(ScanFinding.id),
+        )
+        .join(Scan, ScanFinding.scan_id == Scan.id)
+        .where(
+            Scan.project_id == project_id,
+            Scan.status == "completed",
+        )
+        .group_by(ScanFinding.severity)
+    ).all()
+
+    severity_counts = {
+        "CRITICAL": 0,
+        "HIGH": 0,
+        "MEDIUM": 0,
+        "LOW": 0,
+        "UNKNOWN": 0,
+    }
+
+    for severity, count in severity_rows:
+        key = severity if severity in severity_counts else "UNKNOWN"
+        severity_counts[key] += count
+
+    return {
+        "project_id": project_id,
+        "total_scans": total_scans,
+        "completed_scans": completed_scans,
+        "failed_scans": failed_scans,
+        "total_findings": sum(severity_counts.values()),
+        "severity_counts": severity_counts,
+    }
