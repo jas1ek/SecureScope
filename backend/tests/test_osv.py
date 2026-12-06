@@ -55,21 +55,38 @@ def test_reject_too_many_packages():
 
 
 def test_osv_returns_vulnerabilities(monkeypatch):
+    
     def handler(request):
-        assert request.url.path == "/v1/querybatch"
+        if request.method == "POST":
+            assert request.url.path == "/v1/querybatch"
+
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "vulns": [
+                                {"id": "GHSA-test-1234"}
+                            ]
+                        }
+                    ]
+                },
+            )
+
+        assert request.method == "GET"
+        assert (
+            request.url.path
+            == "/v1/vulns/GHSA-test-1234"
+        )
 
         return httpx.Response(
             200,
             json={
-                "results": [
-                    {
-                        "vulns": [
-                            {"id": "GHSA-test-1234"}
-                        ]
-                    }
-                ]
+                "id": "GHSA-test-1234",
+                "severity": [],
             },
         )
+
 
     transport = httpx.MockTransport(handler)
 
