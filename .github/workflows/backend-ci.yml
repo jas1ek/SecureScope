@@ -7,10 +7,14 @@ on:
       - main
       - infrastructure
       - backend
-      - feature/scan-findings
+      - feature/**
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   backend-tests:
@@ -59,3 +63,38 @@ jobs:
       - name: Run backend tests
         working-directory: backend
         run: python -m pytest tests/ -v -o cache_dir=/tmp/pytest_cache
+
+  backend-security:
+    name: Backend Security - SAST and SCA
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements-security.txt
+
+      - name: Install security tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-security.txt
+
+      - name: Display security tool versions
+        run: |
+          bandit --version
+          pip-audit --version
+
+      - name: Bandit - Full security scan
+        run: bandit -r backend/app --exit-zero
+
+      - name: Bandit - Security gate
+        run: bandit -r backend/app -ll
+
+      - name: pip-audit - Dependency security scan
+        if: ${{ success() || failure() }}
+        run: pip-audit -r backend/requirements.txt
