@@ -287,3 +287,11 @@
 .scan-filters .scan-secondary-button {
   min-height: 42px;
 }
+
+.scan-report-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}

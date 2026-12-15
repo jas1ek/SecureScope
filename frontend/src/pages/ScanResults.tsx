@@ -1,9 +1,19 @@
+
 import { useState } from "react";
 import type { ScanResponse } from "../services/api";
 
 type Props = {
   result: ScanResponse;
 };
+
+// Escape CSV values and protect against spreadsheet formula injection.
+function escapeCsv(value: string): string {
+  const safeValue = /^[\s]*[=+\-@\t\r]/.test(value)
+    ? `'${value}`
+    : value;
+
+  return `"${safeValue.replace(/"/g, '""')}"`;
+}
 
 export default function ScanResults({ result }: Props) {
   const [search, setSearch] = useState("");
@@ -40,17 +50,69 @@ export default function ScanResults({ result }: Props) {
     setSeverity("ALL");
   }
 
+  function exportCsv() {
+    if (filteredFindings.length === 0) {
+      return;
+    }
+
+    const rows = [
+      ["Vulnerability ID", "Package", "Version", "Severity"],
+      ...filteredFindings.map((finding) => [
+        finding.id,
+        finding.package,
+        finding.version,
+        finding.severity,
+      ]),
+    ];
+
+    const csv = rows
+      .map((row) => row.map(escapeCsv).join(","))
+      .join("\r\n");
+
+    // UTF-8 BOM improves compatibility with Excel.
+    const blob = new Blob(["\uFEFF", csv], {
+      type: "text/csv;charset=utf-8",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = `securescope-scan-${result.scan_id}.csv`;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
+
   return (
     <section className="scan-card scan-results">
       <div className="scan-section-heading">
         <h2>Vulnerability report</h2>
-        <span
-          className={`scan-status ${
-            result.status === "completed" ? "completed" : ""
-          }`}
-        >
-          {result.status}
-        </span>
+
+        <div className="scan-report-actions">
+          <span
+            className={`scan-status ${
+              result.status === "completed" ? "completed" : ""
+            }`}
+          >
+            {result.status}
+          </span>
+
+          <button
+            type="button"
+            className="scan-secondary-button"
+            onClick={exportCsv}
+            disabled={filteredFindings.length === 0}
+            title="Download filtered findings as CSV"
+          >
+            Export CSV
+          </button>
+        </div>
       </div>
 
       <div className="scan-stats">
@@ -87,6 +149,7 @@ export default function ScanResults({ result }: Props) {
         <>
           <div className="scan-section-heading">
             <h3>Detected vulnerabilities</h3>
+
             <span className="scan-muted">
               Showing {filteredFindings.length} of {findings.length}
             </span>
@@ -115,9 +178,7 @@ export default function ScanResults({ result }: Props) {
               <select
                 id="finding-severity"
                 value={severity}
-                onChange={(event) =>
-                  setSeverity(event.target.value)
-                }
+                onChange={(event) => setSeverity(event.target.value)}
               >
                 {severities.map((item) => (
                   <option key={item} value={item}>
@@ -149,6 +210,7 @@ export default function ScanResults({ result }: Props) {
                 >
                   <div className="scan-finding-top">
                     <strong>{finding.id}</strong>
+
                     <span className="scan-severity">
                       {finding.severity}
                     </span>

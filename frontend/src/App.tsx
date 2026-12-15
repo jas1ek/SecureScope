@@ -129,7 +129,7 @@ export default function App() {
             )
           }
         >
-          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/dashboard" element={token ? <Dashboard token={token} /> : <Navigate to="/login" replace />}/>
           <Route path="/projects" element={<Projects token={token ?? ""} />} />
           <Route path="/scan" element={<Scan token={token ?? ""} />} />
         </Route>
