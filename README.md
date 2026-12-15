@@ -221,7 +221,95 @@ docker compose up -d --build
 | PATCH | `/projects/{project_id}` | Tak | Edycja własnego projektu |
 | DELETE | `/projects/{project_id}` | Tak | Usunięcie własnego projektu |
 
+## Kontrola bezpieczeństwa - etap 5
 
+W ramach etapu 5 wdrożono statyczną analizę bezpieczeństwa kodu (SAST) oraz analizę zależności (SCA). Kontrole bezpieczeństwa są automatycznie wykonywane w ramach GitHub Actions.
+
+### Wykorzystywane narzędzia
+
+| Narzędzie | Wersja | Rodzaj analizy | Zakres |
+|---|---|---|---|
+| Bandit | 1.9.4 | SAST | Kod Python w `backend/app/` |
+| pip-audit | 2.10.1 | SCA | Zależności z `backend/requirements.txt` |
+| npm audit | 12.2.3 (lokalnie) | SCA | Zależności produkcyjne i deweloperskie frontendu |
+
+Wersje narzędzi Python zapisano w pliku `requirements-security.txt`. Narzędzie npm audit jest częścią npm.
+
+### Uruchamianie analizy lokalnie
+
+Instalacja narzędzi bezpieczeństwa:
+
+```bash
+python -m pip install -r requirements-security.txt
+```
+
+Statyczna analiza kodu backendu:
+
+```bash
+bandit -r backend/app
+```
+
+Analiza zależności backendu:
+
+```bash
+pip-audit -r backend/requirements.txt
+```
+
+Analiza zależności frontendu:
+
+```bash
+cd frontend
+npm ci
+npm audit
+```
+
+### Automatyczne kontrole bezpieczeństwa w CI
+
+Kontrole zostały zintegrowane z istniejącymi pipeline'ami GitHub Actions:
+
+- `.github/workflows/backend-ci.yml`
+- `.github/workflows/frontend-ci.yml`
+
+Pipeline'y uruchamiane są automatycznie przy push do gałęzi `main`, `infrastructure`, `backend` i `feature/**`, przy pull requestach do `main` oraz ręcznie za pomocą `workflow_dispatch`.
+
+Backend CI wykonuje:
+
+- Testy backendu z wykorzystaniem Pytest i PostgreSQL.
+- Pełną analizę Bandit, wyświetlającą wszystkie zgłoszenia.
+- Kontrolę Bandit blokującą pipeline w przypadku zgłoszeń Medium lub High.
+- Audyt zależności Python za pomocą pip-audit.
+
+Frontend and Infrastructure CI wykonuje:
+
+- Instalację zależności npm.
+- Budowanie aplikacji React.
+- Analizę kodu za pomocą ESLint.
+- Audyt wszystkich zależności npm, w tym zależności deweloperskich.
+- Walidację konfiguracji Docker Compose.
+
+### Polityka kontroli bezpieczeństwa
+
+Zgłoszenia Bandit o poziomie Medium i High powodują niepowodzenie pipeline'u. Zgłoszenia Low pozostają widoczne w pełnym wyniku skanowania i podlegają ręcznej analizie.
+
+Wykrycie znanych podatności przez pip-audit lub npm audit powoduje niepowodzenie odpowiedniej kontroli CI.
+
+Nie zastosowano globalnego ani indywidualnego wyciszania zgłoszeń bezpieczeństwa.
+
+### Wyniki kontroli bezpieczeństwa
+
+| Kontrola | Przed poprawkami | Po poprawkach |
+|---|---|---|
+| Bandit | 1 zgłoszenie Low | 1 uzasadniony fałszywy alarm B106 |
+| pip-audit | 6 unikalnych identyfikatorów podatności | 0 znanych podatności |
+| npm audit | 10 podatnych pakietów, 5 unikalnych identyfikatorów GHSA | 0 znanych podatności |
+
+Działanie kontroli potwierdzono w GitHub Actions:
+
+- Backend CI #15 - Success.
+- Frontend and Infrastructure CI #64 - Success.
+- Commit: `e234159`.
+
+Szczegółowe wyniki, decyzje dotyczące zgłoszeń oraz sposoby weryfikacji opisano w raporcie kontroli bezpieczeństwa.
 
 
 ## Dokumentacja
